@@ -3,7 +3,24 @@ import Notification from "../models/notification.model";
 import { getReceiverSocketId, io } from "../socket/socket";
 import { Response } from "express";
 import User from "../models/user.model";
+export const createNotificationHandler = async (
+  req: AuthRequest,
+  res: Response,
+) => {
+  try {
+    const notification = await createNotification(req.body);
 
+    res.status(201).json({
+      success: true,
+      data: notification,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: err.message,
+    });
+  }
+};
 // Hàm helper để dùng trong nội bộ Backend (không có req, res)
 export const createNotification = async (payload: any) => {
   try {
