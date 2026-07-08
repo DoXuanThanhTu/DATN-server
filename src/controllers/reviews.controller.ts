@@ -211,3 +211,72 @@ export const updateReview = async (req: AuthRequest, res: Response) => {
     res.status(500).json({ message: error.message });
   }
 };
+/**
+ * @desc    Lấy danh sách đánh giá của 1 user kèm thống kê rating trung bình
+ * @route   GET /api/v1/reviews/user/:userId/stats
+ */
+export const getUserReviewStats = async (req: AuthRequest, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const { type } = req.query; // ?type=BUYER_TO_SELLER hoặc SELLER_TO_BUYER (optional)
+
+    if (!mongoose.Types.ObjectId.isValid(userId as string)) {
+      return res.status(400).json({ message: "userId không hợp lệ" });
+    }
+
+    const revieweeObjectId = new mongoose.Types.ObjectId(userId as string);
+    const matchStage: any = { reviewee: revieweeObjectId };
+    if (type) matchStage.type = type;
+
+    // 1. Lấy danh sách đánh giá (có populate người đánh giá)
+    const reviews = await Review.find(matchStage)
+      .populate("reviewer", "name avatar")
+      .sort("-createdAt");
+
+    // 2. Tính toán thống kê: trung bình, tổng số, phân bố theo từng mức sao
+    const statsAgg = await Review.aggregate([
+      { $match: matchStage },
+      {
+        $group: {
+          _id: "$rating",
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+
+    // Khởi tạo phân bố 1-5 sao mặc định = 0
+    const ratingBreakdown: Record<number, number> = {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+    };
+    let totalCount = 0;
+    let totalScore = 0;
+
+    statsAgg.forEach((item) => {
+      const star = item._id as number;
+      ratingBreakdown[star] = item.count;
+      totalCount += item.count;
+      totalScore += star * item.count;
+    });
+
+    const avgRating =
+      totalCount > 0 ? Math.round((totalScore / totalCount) * 10) / 10 : 0;
+
+    res.status(200).json({
+      status: "success",
+      data: {
+        reviews,
+        stats: {
+          avgRating,
+          totalCount,
+          ratingBreakdown, // ví dụ: { 1: 0, 2: 1, 3: 2, 4: 5, 5: 10 }
+        },
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+};

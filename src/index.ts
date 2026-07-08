@@ -6,7 +6,6 @@ import connectDB from "./configs/db";
 import { setupSocket } from "./socket/socket";
 import dns from "node:dns/promises";
 
-
 // Route imports
 import userRoute from "./routes/user.route";
 import uploadRoute from "./routes/upload.route";
@@ -26,6 +25,7 @@ import paymentRoute from "./routes/payment.routes";
 import walletRoute from "./routes/wallet.route";
 import ledgerRoute from "./routes/ledger.routes";
 import recommendRoute from "./routes/recommend.route";
+import adminRoute from "./routes/admin.route";
 dotenv.config();
 dns.setServers(["1.1.1.1", "1.0.0.1"]);
 
@@ -106,6 +106,7 @@ app.use("/api/payment", paymentRoute);
 app.use("/api/wallet", walletRoute);
 app.use("/api/ledger", ledgerRoute);
 app.use("/api/recommend", recommendRoute);
+app.use("/api/admin", adminRoute);
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
