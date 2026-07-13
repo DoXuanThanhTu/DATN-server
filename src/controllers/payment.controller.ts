@@ -1,8 +1,14 @@
 import { Request, Response } from "express";
-import { VNPay, ProductCode, VnpLocale, ReturnQueryFromVNPay, dateFormat } from "vnpay";
+import {
+  VNPay,
+  ProductCode,
+  VnpLocale,
+  ReturnQueryFromVNPay,
+  dateFormat,
+} from "vnpay";
 import Order from "../models/order.model";
 import Post from "../models/post.model";
-import { createNotification } from "./notification.controller"; 
+import { createNotification } from "./notification.controller";
 import { postLedger } from "src/services/ledger.service";
 import { holdPayment, moveToSeller } from "./ledger.controller";
 import dotenv from "dotenv";
@@ -20,14 +26,14 @@ export const createPayment = async (req: Request, res: Response) => {
 
     const paymentUrl = vnpay.buildPaymentUrl({
       vnp_Amount: amount,
-vnp_IpAddr: "127.0.0.1",
-      vnp_TxnRef: Date.now().toString(), 
+      vnp_IpAddr: "127.0.0.1",
+      vnp_TxnRef: Date.now().toString(),
       vnp_OrderInfo: "Thanh toan demo",
       vnp_OrderType: ProductCode.Other,
       vnp_ReturnUrl: `https://datn-server-n9f7.onrender.com/api/payment/return`,
-       vnp_Locale: VnpLocale.VN,
-    vnp_CreateDate: dateFormat(new Date()),
-    vnp_ExpireDate: dateFormat(new Date(Date.now() + 15 * 60 * 1000)),
+      vnp_Locale: VnpLocale.VN,
+      vnp_CreateDate: dateFormat(new Date()),
+      vnp_ExpireDate: dateFormat(new Date(Date.now() + 15 * 60 * 1000)),
     });
     res.json({
       success: true,
@@ -41,10 +47,9 @@ vnp_IpAddr: "127.0.0.1",
   }
 };
 
-export const vnpayReturn = (req: Request, res: Response) => {
+export const vnpayReturn = async (req: Request, res: Response) => {
   try {
     const query = req.query as unknown as ReturnQueryFromVNPay;
-
     const verify = vnpay.verifyReturnUrl(query);
 
     if (!verify.isVerified) {
@@ -53,13 +58,41 @@ export const vnpayReturn = (req: Request, res: Response) => {
         message: "Sai chữ ký (invalid checksum)",
       });
     }
-
     if (!verify.isSuccess) {
       return res.json({ success: false, message: "Thanh toán thất bại" });
     }
 
+    const orderId = verify.vnp_TxnRef;
+    const order = await Order.findById(orderId);
+
+    if (order && order.paymentStatus !== "paid") {
+      order.paymentStatus = "paid";
+      order.status = "pending";
+      await order.save();
+
+      await holdPayment({
+        buyerId: order.buyer,
+        amount: order.totalAmount,
+        orderId: order._id,
+      });
+      await moveToSeller({
+        paymentMethod: order.paymentMethod,
+        sellerId: order.seller,
+        amount: order.totalAmount,
+        orderId: order._id,
+      });
+      await createNotification({
+        receiver: order.seller,
+        type: "ORDER",
+        title: "Thanh toán thành công",
+        content: `Đơn hàng ${order._id} đã thanh toán`,
+        link: `/my-orders?tab=selling`,
+      });
+    }
+
     return res.json({ success: true, message: "Thanh toán thành công 🎉" });
   } catch (error) {
+    console.error("vnpayReturn error:", error);
     return res.json({ success: false, message: "Lỗi xử lý return URL" });
   }
 };
